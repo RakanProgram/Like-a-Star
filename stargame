@@ -1,0 +1,169 @@
+import pygame
+import random
+import time
+import math
+
+pygame.init()
+pygame.mixer.init()
+
+WHITE = (255, 255, 255)
+BLACK = (0, 0, 0)
+DARK_PURPLE = (75, 0, 130)
+GLOWING_PURPLE = (138, 43, 226)
+STAR_YELLOW = (255, 255, 100)
+
+WIDTH, HEIGHT = 800, 600
+GRID_SIZE = 30
+GRID_WIDTH = WIDTH // GRID_SIZE
+GRID_HEIGHT = HEIGHT // GRID_SIZE
+SCREEN = pygame.display.set_mode((WIDTH, HEIGHT))
+pygame.display.set_caption('Lost Star in Space')
+
+clock = pygame.time.Clock()
+FPS = 10
+
+score = 0
+winning_score = 300
+game_over = False
+win = False
+holes_eaten = 0
+
+direction = (1, 0)
+
+star = [(GRID_WIDTH // 2, GRID_HEIGHT // 2)]
+
+black_holes = []
+for _ in range(3):
+    while True:
+        hole = (random.randint(0, GRID_WIDTH - 1), random.randint(0, GRID_HEIGHT - 1))
+        if hole not in star:
+            black_holes.append(hole)
+            break
+
+font = pygame.font.SysFont('Arial', 24)
+big_font = pygame.font.SysFont('Arial', 48)
+
+def draw_star(x, y, size):
+    points = []
+    for i in range(5):
+        angle = math.radians(90 + i * 72)
+        outer_x = x + size * math.cos(angle)
+        outer_y = y + size * math.sin(angle)
+        inner_x = x + size/2 * math.cos(angle + math.radians(36))
+        inner_y = y + size/2 * math.sin(angle + math.radians(36))
+        points.extend([(outer_x, outer_y), (inner_x, inner_y)])
+    pygame.draw.polygon(SCREEN, STAR_YELLOW, points)
+
+def draw_black_hole(x, y, size, pulse):
+    pygame.draw.circle(SCREEN, DARK_PURPLE, (x, y), size)
+    glow_size = size + pulse
+    for alpha in range(30, 5, -5):
+        glow_color = (*GLOWING_PURPLE, alpha)
+        glow_surface = pygame.Surface((glow_size*2, glow_size*2), pygame.SRCALPHA)
+        pygame.draw.circle(glow_surface, glow_color, (glow_size, glow_size), glow_size)
+        SCREEN.blit(glow_surface, (x - glow_size, y - glow_size))
+
+def reset_game():
+    global star, direction, black_holes, score, game_over, win, holes_eaten
+    star = [(GRID_WIDTH // 2, GRID_HEIGHT // 2)]
+    direction = (1, 0)
+    black_holes = []
+    for _ in range(3):
+        while True:
+            hole = (random.randint(0, GRID_WIDTH - 1), random.randint(0, GRID_HEIGHT - 1))
+            if hole not in star:
+                black_holes.append(hole)
+                break
+    score = 0
+    holes_eaten = 0
+    game_over = False
+    win = False
+
+running = True
+pulse = 0
+pulse_growing = True
+
+while running:
+    if pulse_growing:
+        pulse += 0.5
+        if pulse > 5:
+            pulse_growing = False
+    else:
+        pulse -= 0.5
+        if pulse < 0:
+            pulse_growing = True
+    
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+        elif event.type == pygame.KEYDOWN:
+            if game_over or win:
+                if event.key == pygame.K_SPACE:
+                    reset_game()
+            else:
+                if event.key == pygame.K_w and direction != (0, 1):
+                    direction = (0, -1)
+                elif event.key == pygame.K_s and direction != (0, -1):
+                    direction = (0, 1)
+                elif event.key == pygame.K_a and direction != (1, 0):
+                    direction = (-1, 0)
+                elif event.key == pygame.K_d and direction != (-1, 0):
+                    direction = (1, 0)
+
+    if not game_over and not win:
+        head_x, head_y = star[0]
+        dir_x, dir_y = direction
+        new_head = ((head_x + dir_x) % GRID_WIDTH, (head_y + dir_y) % GRID_HEIGHT)
+
+        if new_head in star:
+            game_over = True
+        else:
+            star = [new_head]
+
+            if new_head in black_holes:
+                score += 10
+                holes_eaten += 1
+                black_holes.remove(new_head)
+                
+                while True:
+                    new_hole = (random.randint(0, GRID_WIDTH - 1), random.randint(0, GRID_HEIGHT - 1))
+                    if new_hole not in star and new_hole not in black_holes:
+                        black_holes.append(new_hole)
+                        break
+                
+                if score >= winning_score:
+                    win = True
+
+    SCREEN.fill(BLACK)
+    for _ in range(30):
+        x, y = random.randint(0, WIDTH), random.randint(0, HEIGHT)
+        brightness = random.randint(100, 200)
+        pygame.draw.circle(SCREEN, (brightness, brightness, brightness), (x, y), 1)
+
+    for hole in black_holes:
+        x, y = hole[0] * GRID_SIZE + GRID_SIZE//2, hole[1] * GRID_SIZE + GRID_SIZE//2
+        draw_black_hole(x, y, GRID_SIZE//2 - 2, pulse)
+
+    x, y = star[0][0] * GRID_SIZE + GRID_SIZE//2, star[0][1] * GRID_SIZE + GRID_SIZE//2
+    draw_star(x, y, GRID_SIZE//2)
+
+    score_text = font.render(f'Score: {score}', True, WHITE)
+    holes_text = font.render(f'Holes Collected: {holes_eaten}', True, WHITE)
+    SCREEN.blit(score_text, (20, 20))
+    SCREEN.blit(holes_text, (20, 50))
+
+    if game_over:
+        game_over_text = big_font.render('Game Over!', True, STAR_YELLOW)
+        restart_text = font.render('Press SPACE to play again', True, WHITE)
+        SCREEN.blit(game_over_text, (WIDTH//2 - 140, HEIGHT//2 - 50))
+        SCREEN.blit(restart_text, (WIDTH//2 - 150, HEIGHT//2 + 20))
+    elif win:
+        win_text = big_font.render('You Found Your Way!', True, GLOWING_PURPLE)
+        restart_text = font.render('Press SPACE to play again', True, WHITE)
+        SCREEN.blit(win_text, (WIDTH//2 - 200, HEIGHT//2 - 50))
+        SCREEN.blit(restart_text, (WIDTH//2 - 150, HEIGHT//2 + 20))
+
+    pygame.display.update()
+    clock.tick(FPS)
+
+pygame.quit()
